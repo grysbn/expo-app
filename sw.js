@@ -1,5 +1,5 @@
 /* 文具小帳 Service Worker：兩個頁面（文具帳 index.html、逛展 expo.html）都能離線開啟。改版時把 VERSION +1 */
-const VERSION = 'bunguchou-v1';
+const VERSION = 'bunguchou-v2';
 const SHELL = ['./', './index.html', './expo.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {

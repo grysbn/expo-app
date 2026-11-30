@@ -492,6 +492,10 @@ h2,h3,.ecard .nm,.sheet .sh-h h2,.top .ttl,.sec,.tabs button,.chip,.btn,.fab,.se
 #toast{background:var(--ink);color:var(--bg);border-radius:12px}
 .dlg{background:var(--card)}
 .top .logo{background:var(--accent);color:var(--on-accent)}
+
+.bp-row{display:flex;flex-wrap:wrap;gap:6px}
+.bp-chip{border-radius:20px;padding:6px 14px;font-size:14px;background:var(--card);color:var(--sub)}
+.bp-chip.on{background:var(--sg);color:var(--accent-ink);font-weight:500}
 </style>
 </head>
 <body>
@@ -702,7 +706,24 @@ function guessCat(text){
   if (/筆記本|本子|卡片|明信片|信封|信紙|紙/.test(text)) return 'paper';
   return 'other';
 }
-function syncToBook(e, f){
+function bookData(){ try { const B = JSON.parse(localStorage.getItem(BOOK_KEY) || 'null'); if (B && Array.isArray(B.items)) return B; } catch (x) {} return { v: 1, items: [] }; }
+function bookLots(){ return bookData().items.flatMap(it => it.lots); }
+const BOOK_CATS = [
+  {id:'tape', name:'紙膠帶', whole:'整捲', split:'分裝'}, {id:'roll', name:'膠帶捲', whole:'整捲', split:'分裝'},
+  {id:'memo', name:'便箋', whole:'整本', split:'分裝'}, {id:'sticker', name:'貼紙', whole:'整張', split:'分裝'},
+  {id:'paper', name:'紙品', whole:'整份', split:'分裝'}, {id:'stamp', name:'印章', whole:'整個', split:'分裝'},
+  {id:'other', name:'其他', whole:'整份', split:'分裝'}];
+function bookPick(e, f){
+  const cats = bookData().cats || BOOK_CATS;
+  let g = guessCat((f.i.name || '') + ' ' + (f.b.cat || '')); if (!cats.some(c => c.id === g)) g = (cats.find(c => c.id === 'other') || cats[cats.length - 1]).id;
+  tmp = { kind: 'bookPick', bpItem: f.i.id, bpCat: g, bpForm: 'whole' };
+  openSheet('記入文具帳', `<p class="small" style="margin:0 0 10px">${esc(f.b.name || '')}・${esc(f.i.name || '')}・${money((+f.i.price || 0) * (+f.i.qty || 1))}</p>
+    <div class="f"><label>類別</label><div class="bp-row">${cats.map(c => `<button class="bp-chip bp-cat ${c.id === g ? 'on' : ''}" data-act="bookPickCat" data-v="${esc(c.id)}">${esc(c.name)}</button>`).join('')}</div></div>
+    <div class="f"><label>型態</label><div class="bp-row"><button class="bp-chip bp-form on" data-act="bookPickForm" data-v="whole">整份</button><button class="bp-chip bp-form" data-act="bookPickForm" data-v="split">分裝</button></div></div>
+    <button class="btn pri block" data-act="bookPickOK">記入文具帳</button>
+    <div style="text-align:center;margin-top:6px"><button class="btn" data-act="bookPickSkip">只標記買到，不記帳</button></div>`);
+}
+function syncToBook(e, f, opt){
   try {
     let B = JSON.parse(localStorage.getItem(BOOK_KEY) || 'null');
     if (!B || !Array.isArray(B.items)) B = { v: 1, items: [] };
@@ -711,12 +732,12 @@ function syncToBook(e, f){
     B.items = B.items.filter(it => it.lots.length);
     if (f.i.bought) {
       const brand = (f.b.name || (f.b.code ? 'No.' + f.b.code : '')).trim(), name = (f.i.name || '未命名作品').trim();
-      let cat = guessCat(name + ' ' + (f.i.cat || '') + ' ' + (f.b.cat || ''));
+      let cat = (opt && opt.cat) || guessCat(name + ' ' + (f.i.cat || '') + ' ' + (f.b.cat || ''));
       if (B.cats && !B.cats.some(c => c.id === cat)) cat = (B.cats.find(c => c.id === 'other') || B.cats[B.cats.length - 1] || {}).id || 'other';
-      let it = B.items.find(x => x.brand === brand && x.name === name);
+      let it = B.items.find(x => x.brand === brand && x.name === name && (!opt || !opt.cat || x.cat === cat));
       if (!it) { it = { id: uid(), brand, name, cat, note: '', lots: [] }; B.items.push(it); }
       const d = todayStr();
-      it.lots.push({ id: uid(), form: 'whole', qty: +f.i.qty || 1, price: +f.i.price || 0, date: d, place: e.name || '', note: f.i.note || '', src });
+      it.lots.push({ id: uid(), form: (opt && opt.form) || 'whole', qty: +f.i.qty || 1, price: +f.i.price || 0, date: d, place: e.name || '', note: f.i.note || '', src });
     }
     localStorage.setItem(BOOK_KEY, JSON.stringify(B));
     return true;
@@ -949,7 +970,7 @@ function tabShop(e){
   <div class="card">
     ${!list.length ? `<div class="empty"><div class="big">${ic('bag')}</div>${t.n ? '這個分類沒有作品' : '還沒有想買的作品'}</div>` : list.map((x, k) => (k === 0 || list[k - 1].b.id !== x.b.id ? `<div class="ib-head" data-act="openBooth" data-id="${x.b.id}"><span class="ib-code">${esc(x.b.code || '')}</span>${esc(x.b.name || '')}</div>` : '') + itemRow(x.i, x.b, false)).join('')}
   </div>
-  <div class="btns"><button class="btn sm" data-act="exportCSV">匯出 CSV</button><button class="btn sm" data-act="importCSV">匯入 CSV</button></div>
+  <div class="btns"><button class="btn sm" data-act="bookBackfill">已買的補記到文具帳</button><button class="btn sm" data-act="exportCSV">匯出 CSV</button><button class="btn sm" data-act="importCSV">匯入 CSV</button></div>
   <p class="small-note">CSV 欄位：攤位編號、攤位名稱、優先度(0–3)、作品名稱、金額、數量、已購買、備註、類別、紀念章、情書郵筒。可以先在 Excel 整理攤位清單再匯入（不含圖片）。</p>`;
 }
 const marks = b => (b.stamp ? `<span class="mk i ${b.stamped ? 'on' : ''}" title="紀念章">${b.stamped ? '✓' : '印'}</span>` : '') + (b.mail ? `<span class="mk m" title="情書郵筒">${ic('mail')}</span>` : '');
@@ -1645,11 +1666,20 @@ const A = {
     await imgDel(f.i.imgId); f.b.items = f.b.items.filter(x => x.id !== f.i.id); save(); render();
     if (ret) boothSheet(e, f.b.id); else closeSheet();
   },
+  bookPickCat(el){ document.querySelectorAll('.bp-cat').forEach(x => x.classList.toggle('on', x === el)); tmp.bpCat = el.dataset.v; },
+  bookPickForm(el){ document.querySelectorAll('.bp-form').forEach(x => x.classList.toggle('on', x === el)); tmp.bpForm = el.dataset.v; },
+  bookPickOK(){ const e = cur(), f = findItem(e, tmp.bpItem); const o = { cat: tmp.bpCat, form: tmp.bpForm }; closeSheet(); if (f && syncToBook(e, f, o)) toast('買到了！已記入文具帳'); },
+  bookPickSkip(){ closeSheet(); toast('已標記買到，沒有記入文具帳'); },
+  bookBackfill(){
+    const e = cur(), have = new Set(bookLots().map(l => l.src)); let n = 0;
+    e.booths.forEach(b => b.items.forEach(i => { if (i.bought && !have.has(`expo:${e.id}:${i.id}`) && syncToBook(e, { b, i })) n++; }));
+    toast(n ? `已補記 ${n} 件到文具帳，類別可到文具帳修改` : '已買的作品都已經記在文具帳了');
+  },
   toggleBought(el){
     const e = cur(), f = findItem(e, el.dataset.id); f.i.bought = !f.i.bought; save(); render();
+    if (f.i.bought) { bookPick(e, f); return; }
     if ($('.sheet-wrap') && tmp.kind === 'boothView') boothSheet(e, f.b.id, true);
-    const ok = syncToBook(e, f);
-    if (f.i.bought) toast(ok ? '買到了！已記入文具帳' : '買到了！'); else if (ok) toast('已從文具帳移除');
+    if (syncToBook(e, f)) toast('已從文具帳移除');
   },
   shopFilter(el){ ui.shopFilter = el.dataset.v; render(); },
   exportCSV(){ exportCSV(cur()); }, importCSV(){ importCSV(cur()); },
