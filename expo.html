@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#F7F4EE" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#22211F" media="(prefers-color-scheme: dark)">
 <meta name="robots" content="noindex, nofollow">
-<title>逛展・文具小帳</title>
+<title>展覽・文具帳</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
@@ -706,6 +706,11 @@ function guessCat(text){
   if (/筆記本|本子|卡片|明信片|信封|信紙|紙/.test(text)) return 'paper';
   return 'other';
 }
+/* 文具帳的照片庫（與展覽照片分開，展覽還原備份時不會影響文具帳） */
+function bookImgPut(id, url){ return new Promise(res => { try { const r = indexedDB.open('bunguImgs', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('img');
+  r.onsuccess = () => { const tx = r.result.transaction('img', 'readwrite'); tx.objectStore('img').put(url, id); tx.oncomplete = () => res(true); tx.onerror = () => res(false); };
+  r.onerror = () => res(false); } catch (e) { res(false); } }); }
 function bookData(){ try { const B = JSON.parse(localStorage.getItem(BOOK_KEY) || 'null'); if (B && Array.isArray(B.items)) return B; } catch (x) {} return { v: 1, items: [] }; }
 function bookLots(){ return bookData().items.flatMap(it => it.lots); }
 const BOOK_CATS = [
@@ -736,6 +741,7 @@ function syncToBook(e, f, opt){
       if (B.cats && !B.cats.some(c => c.id === cat)) cat = (B.cats.find(c => c.id === 'other') || B.cats[B.cats.length - 1] || {}).id || 'other';
       let it = B.items.find(x => x.brand === brand && x.name === name && (!opt || !opt.cat || x.cat === cat));
       if (!it) { it = { id: uid(), brand, name, cat, note: '', lots: [] }; B.items.push(it); }
+      if (!it.img && f.i.imgId) { const nid = 'b_' + uid(); it.img = nid; imgGet(f.i.imgId).then(u => u && bookImgPut(nid, u)); }
       const d = todayStr();
       it.lots.push({ id: uid(), form: (opt && opt.form) || 'whole', qty: +f.i.qty || 1, price: +f.i.price || 0, date: d, place: e.name || '', note: f.i.note || '', src });
     }
@@ -803,7 +809,7 @@ function renderHome(){
       </div>
     </div>`;
   return `
-  <div class="top"><a class="iconbtn backhome" href="./" aria-label="回文具小帳">${ic('back')}</a><div class="ttl">逛展<span class="dots"><i></i><i></i><i></i></span></div><button class="iconbtn" data-act="settings" aria-label="備份與設定">${ic('sliders')}</button></div>
+  <div class="top"><a class="iconbtn backhome" href="./" aria-label="回文具帳">${ic('back')}</a><div class="ttl">展覽<span class="dots"><i></i><i></i><i></i></span></div><button class="iconbtn" data-act="settings" aria-label="備份與設定">${ic('sliders')}</button></div>
   <main class="home">
     ${banner}
     ${!S.exhibitions.length ? `<div class="card empty"><div class="big">${ic('basket')}</div>還沒有任何展覽<br>按右下角「新增展覽」開始規劃吧！</div>` : ''}
